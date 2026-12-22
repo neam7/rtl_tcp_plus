@@ -38,10 +38,11 @@ a socket keeps this code under its own licence. HF on the V4 works because the B
 | Software tuner (NCO) | done |
 | Reading `rtl_tcp` over localhost | done, tested against a fake `rtl_tcp` |
 | SpyServer protocol: hello, device info, sync, ping, settings, 8 and 16 bit IQ | done, tested with a test client and with DX Pocket |
-| Gain step, fixed or automatic, forwarded to `rtl_tcp` | done; relies on rtl_tcp's `set tuner gain by index` command (0x0d), **not yet seen working on the Blog build** |
+| Gain step, fixed or automatic, forwarded to `rtl_tcp` | done; uses rtl_tcp's `set tuner gain by index` command (0x0d), seen working on the Blog build of `rtl_tcp` (level rises about 20 dB from step 0 to 28 on 40 m) |
 | ppm (`-c`) | forwarded at start |
 | Bias tee, several clients, a wide FFT for the waterfall | not done |
-| Real dongle (V4 on HF) and an ARM64 Linux board | **not tested** |
+| Real RTL-SDR Blog V4, from another machine on the LAN (2026-12-22) | works: FM, 40 m, WWV 10 MHz (carrier at +8 Hz), 20 m; steady 256 kS/s with pauses of at most 90 ms |
+| Running on an ARM64 Linux board, CPU use there | not measured |
 
 ## Run
 
