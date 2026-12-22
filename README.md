@@ -1,0 +1,64 @@
+# rtl_tcp_plus
+
+A streaming server for the RTL-SDR (including the RTL-SDR Blog V4 on HF) that sends a **narrow,
+already filtered slice** of the band instead of all the raw IQ, the way SpyServer does. The goal is a
+remote receiver that stays smooth over Wi-Fi and reaches every band the dongle can, for
+[DX Pocket](../DXPocket) and any other SpyServer client.
+
+License: BSD 3-Clause (see `LICENSE`). Written from scratch; no code from other projects is used.
+
+## Why
+
+`rtl_tcp` sends every sample the dongle makes: 3.8 Mbit/s at 240 kHz and 15 Mbit/s for wide FM. Over
+a Wi-Fi link that stalls for a second the stream arrives late and the waterfall crawls. A server
+that filters and decimates next to the dongle sends 5 to 20 times less, and can retune inside the
+captured band (about 2 MHz) without touching the hardware.
+
+## Design
+
+```
+RTL-SDR --USB--> rtl_tcp (RTL-SDR Blog build, unchanged, GPL)
+                   | localhost, 2.048 MS/s, 8-bit IQ
+                   v
+              rtl_tcp_plus (BSD-3)  --Wi-Fi-->  SpyServer clients
+                 u8 -> float
+                 software tuner (NCO)        src/nco.c
+                 half-band decimators        src/decimator.c
+```
+
+`rtl_tcp` stays a separate program on purpose: it carries the GPL `librtlsdr`, and talking to it over
+a socket keeps this code under its own licence. HF on the V4 works because the Blog build of
+`rtl_tcp` drives the up-converter.
+
+## Status
+
+| Piece | State |
+|---|---|
+| Half-band decimator cascade (1 to 8 stages of divide by 2) | done, measured |
+| Software tuner (NCO) | done |
+| Reading `rtl_tcp` over localhost | not started |
+| SpyServer protocol (hello, device info, settings, IQ stream) | not started |
+| Gain, bias tee, ppm forwarded to `rtl_tcp` | not started |
+| Real-hardware test on an ARM64 Linux board | not started |
+
+## Build and test
+
+    make test      # unit tests of the filter and the tuner
+    make bench     # CPU cost of the signal path
+
+Needs a C compiler and `libm`; nothing else.
+
+## Measured so far
+
+Test signals through the 2.048 MS/s to 256 kS/s path (3 stages):
+
+| What | Result |
+|---|---|
+| Tone inside the pass-band (90 kHz) | 0.000 dB |
+| Alias folding in from 170 kHz | -84.5 dB |
+| Alias folding in from 600 kHz | -150 dB |
+| 20 dB stronger neighbour, after tuning | -65 dB below the wanted signal (85 dB of rejection) |
+| Any block size | identical output |
+| CPU, whole path, 2.048 MS/s in | about 1 % of one Apple-silicon core; **not measured on an ARM board** |
+
+These are synthetic tones, not antenna signals.
