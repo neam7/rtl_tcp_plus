@@ -1,6 +1,13 @@
 CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra -std=gnu99
-LDLIBS = -lm
+SRC = src/decimator.c src/nco.c src/rtlsrc.c src/spyserver.c src/main.c
+LDLIBS = -lm -lpthread
+
+build/rtl_tcp_plus: $(SRC) src/*.h
+	@mkdir -p build
+	$(CC) $(CFLAGS) -o $@ $(SRC) $(LDLIBS)
+
+all: build/rtl_tcp_plus
 
 build/test_dsp: tests/test_dsp.c src/decimator.c src/nco.c src/decimator.h src/nco.h
 	@mkdir -p build
@@ -19,4 +26,4 @@ test: build/test_dsp
 clean:
 	rm -rf build
 
-.PHONY: test bench clean
+.PHONY: all test bench clean

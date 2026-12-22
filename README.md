@@ -36,17 +36,29 @@ a socket keeps this code under its own licence. HF on the V4 works because the B
 |---|---|
 | Half-band decimator cascade (1 to 8 stages of divide by 2) | done, measured |
 | Software tuner (NCO) | done |
-| Reading `rtl_tcp` over localhost | not started |
-| SpyServer protocol (hello, device info, settings, IQ stream) | not started |
-| Gain, bias tee, ppm forwarded to `rtl_tcp` | not started |
-| Real-hardware test on an ARM64 Linux board | not started |
+| Reading `rtl_tcp` over localhost | done, tested against a fake `rtl_tcp` |
+| SpyServer protocol: hello, device info, sync, ping, settings, 8 and 16 bit IQ | done, tested with a test client and with DX Pocket |
+| Gain step, fixed or automatic, forwarded to `rtl_tcp` | done; relies on rtl_tcp's `set tuner gain by index` command (0x0d), **not yet seen working on the Blog build** |
+| ppm (`-c`) | forwarded at start |
+| Bias tee, several clients, a wide FFT for the waterfall | not done |
+| Real dongle (V4 on HF) and an ARM64 Linux board | **not tested** |
+
+## Run
+
+    rtl_tcp -a 127.0.0.1 -p 1234             # the RTL-SDR Blog build, so HF works on a V4
+    build/rtl_tcp_plus -p 5555               # SpyServer clients connect here
+
+`-h` lists the options. One client at a time; a second one waits until the first leaves. The dongle
+is only opened while a client is streaming.
 
 ## Build and test
 
+    make           # build/rtl_tcp_plus
     make test      # unit tests of the filter and the tuner
     make bench     # CPU cost of the signal path
+    python3 tests/spy_test.py   # whole chain against a fake rtl_tcp (needs python3 and numpy)
 
-Needs a C compiler and `libm`; nothing else.
+The server needs a C compiler, `libm` and pthreads; nothing else.
 
 ## Measured so far
 
@@ -61,4 +73,5 @@ Test signals through the 2.048 MS/s to 256 kS/s path (3 stages):
 | Any block size | identical output |
 | CPU, whole path, 2.048 MS/s in | about 1 % of one Apple-silicon core; **not measured on an ARM board** |
 
+The whole server, with a client connected, took about 1.5 % of one core and 1.6 MB of memory on that Mac.
 These are synthetic tones, not antenna signals.
