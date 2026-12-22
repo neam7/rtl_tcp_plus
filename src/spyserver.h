@@ -9,6 +9,7 @@ typedef struct {
     const char *rtl_host;  /* the rtl_tcp that has the dongle */
     int rtl_port;
     int gain;              /* -1 automatic, or a gain step */
+    uint32_t dongle_rate;  /* what the dongle runs at: 1024000 gives clearly cleaner FM than 2048000 (see README) */
     int gain_steps;        /* how many the tuner has: told to clients before rtl_tcp is reached (R820T and R828D: 29) */
     int ppm;
     uint32_t initial_hz;   /* where to start until a client asks */

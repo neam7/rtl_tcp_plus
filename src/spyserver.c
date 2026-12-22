@@ -5,7 +5,7 @@
  * streaming on) and IQ messages flow back. The IQ rate is the advertised maximum shifted right by
  * the decimation stage the client asked for.
  *
- * The dongle runs at a fixed 2.048 MS/s and stays where it is while the client moves around inside
+ * The dongle runs at one fixed rate (1.024 MS/s unless told otherwise) and stays where it is while the client moves around inside
  * it: the move is a software mixer. It is retuned only when the wanted signal gets near the edge. */
 #include "spyserver.h"
 
@@ -24,12 +24,10 @@
 #include <string.h>
 
 #define PROTOCOL_VERSION ((2u << 24) | 1700u)
-#define IN_RATE 2048000
-#define READ_BYTES 16384                 /* 8192 complex samples, 4 ms */
+#define READ_BYTES 16384                 /* 8192 complex samples */
 #define MAX_STAGES 7                     /* down to 16 kS/s */
-#define WINDOW_HALF 800000.0             /* how far from the dongle's centre a signal may sit */
-#define HW_OFFSET 250000                 /* the dongle is tuned this far from the signal: its DC spike stays out of the way */
-#define MUTE_BLOCKS 40                   /* ~160 ms of the old frequency still in flight after a retune */
+/* All three follow the dongle's sample rate [cfg->dongle_rate]: the usable window is 39 % of it each side of
+ * the centre, and the dongle is tuned 1/8 of it away from the signal so its DC spike stays out of the way. */
 #define DEVICE_RTLSDR 3
 
 enum { CMD_HELLO = 0, CMD_SET_SETTING = 2, CMD_PING = 3 };
@@ -87,7 +85,7 @@ static int send_control(session *s, uint32_t type, const uint32_t *words, int co
 }
 
 static int send_info(session *s) {
-    uint32_t info[12] = {DEVICE_RTLSDR, 0, IN_RATE, IN_RATE, MAX_STAGES,
+    uint32_t info[12] = {DEVICE_RTLSDR, 0, s->cfg->dongle_rate, s->cfg->dongle_rate, MAX_STAGES,
                          (uint32_t)(s->gain_count > 0 ? s->gain_count - 1 : 0), (uint32_t)(s->gain_count > 0 ? s->gain_count - 1 : 0),
                          s->cfg->min_hz, s->cfg->max_hz, 8, 0, 0};
     return send_control(s, MSG_DEVICE_INFO, info, 12);
@@ -174,8 +172,9 @@ static void emit(session *s, const float *iq, size_t n, int format, int digital_
 
 /* Where to put the dongle so the signal at [iq] is inside its window and away from its DC spike. */
 static uint32_t pick_hw(const spy_config *c, uint32_t iq) {
-    uint32_t hw = iq + HW_OFFSET;
-    if (hw > c->max_hz) hw = iq > HW_OFFSET ? iq - HW_OFFSET : iq;
+    uint32_t off = c->dongle_rate / 8;
+    uint32_t hw = iq + off;
+    if (hw > c->max_hz) hw = iq > off ? iq - off : iq;
     if (hw < c->min_hz) hw = c->min_hz;
     return hw;
 }
@@ -208,6 +207,8 @@ static void *stream_main(void *arg) {
     int gain_step = s->gain_step;
     s->gain_dirty = 0;
     pthread_mutex_unlock(&s->mu);
+    const uint32_t IN_RATE = cfg->dongle_rate;
+    const double WINDOW_HALF = 0.39 * IN_RATE;
     rtl_src_cmd(&src, RTL_CMD_SAMPLE_RATE, IN_RATE);
     rtl_src_cmd(&src, RTL_CMD_PPM, (uint32_t)cfg->ppm);
     apply_gain(&src, gain_step);
@@ -247,7 +248,7 @@ static void *stream_main(void *arg) {
             if (next != hw) {
                 hw = next;
                 rtl_src_cmd(&src, RTL_CMD_FREQUENCY, hw);
-                mute = MUTE_BLOCKS;
+                mute = (int)(0.16 * IN_RATE / samples) + 1;
                 pthread_mutex_lock(&s->mu);
                 s->hw_hz = hw;
                 pthread_mutex_unlock(&s->mu);
@@ -270,7 +271,7 @@ static void *stream_main(void *arg) {
         memcpy(acc + 2 * acc_n, out, n * 2 * sizeof(float));
         acc_n += n;
         size_t target = (size_t)(out_rate / 50) < 64 ? 64 : (size_t)(out_rate / 50);
-        if (acc_n >= target || out_rate >= IN_RATE) {
+        if (acc_n >= target || (uint32_t)out_rate >= IN_RATE) {
             emit(s, acc, acc_n, format, dgain, out_rate);
             acc_n = 0;
         }

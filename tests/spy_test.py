@@ -7,6 +7,8 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ROOT, "build", "rtl_tcp_plus")
 FAKE_PORT, SPY_PORT = 5601, 5602
+RATE = int(sys.argv[1]) if len(sys.argv) > 1 else 1_024_000   # the dongle rate the server is started with
+STG = (RATE // 256000).bit_length() - 1                          # decimation stages that give 256 kS/s
 LOG = "/tmp/rtl_tcp_plus_fake.log"
 VERSION = (2 << 24) | 1700
 WANTED, NEIGHBOUR = 7_100_000, 7_270_000
@@ -62,7 +64,7 @@ def main():
     fake = subprocess.Popen([sys.executable, os.path.join(ROOT, "tests", "fake_rtl_tcp.py"), str(FAKE_PORT), LOG,
                              f"{WANTED}:0.1", f"{NEIGHBOUR}:0.5"])
     time.sleep(1.0)
-    server = subprocess.Popen([BIN, "-p", str(SPY_PORT), "-P", str(FAKE_PORT), "-f", str(WANTED)], stderr=subprocess.PIPE)
+    server = subprocess.Popen([BIN, "-p", str(SPY_PORT), "-P", str(FAKE_PORT), "-f", str(WANTED), "-r", str(RATE)], stderr=subprocess.PIPE)
     time.sleep(0.5)
     try:
         s = socket.create_connection(("127.0.0.1", SPY_PORT), timeout=5)
@@ -70,10 +72,10 @@ def main():
         t, _, body = read_msg(s)
         info = struct.unpack("<12I", body)
         print("device info:", info)
-        check(t == 0 and info[0] == 3 and info[2] == 2_048_000 and info[6] == 28, "device info: RTL-SDR, 2.048 MS/s, gain steps 0 to 28")
+        check(t == 0 and info[0] == 3 and info[2] == RATE and info[6] == 28, f"device info: RTL-SDR, {RATE} S/s, gain steps 0 to 28")
         t, _, body = read_msg(s)
         check(t == 1, "client sync follows")
-        setting(s, 100, 2); setting(s, 102, 3); setting(s, 0, 1); setting(s, 101, WANTED); setting(s, 1, 1)
+        setting(s, 100, 2); setting(s, 102, STG); setting(s, 0, 1); setting(s, 101, WANTED); setting(s, 1, 1)
 
         collect(s, 0.7)  # warm-up: the dongle was just tuned and its first 160 ms are muted
         z, gain, mt, secs = collect(s, 2.5)
@@ -85,7 +87,7 @@ def main():
         check(20 * np.log10(alias / wanted) < -55, "5x stronger neighbour 170 kHz away is folded out of the way")
         check(abs(len(z) / secs - rate) < rate * 0.03, "about 256000 samples per second")
         hw_cmds = [l for l in log_lines() if l.startswith("cmd 0x01 ")]
-        check(len(hw_cmds) == 1, f"the dongle was tuned once ({hw_cmds})")
+        check(hw_cmds == [f"cmd 0x01 {WANTED + RATE // 8}"], f"the dongle was tuned once, {RATE // 8} Hz above the signal ({hw_cmds})")
 
         setting(s, 101, NEIGHBOUR)
         time.sleep(0.3); collect(s, 0.3)
@@ -97,14 +99,15 @@ def main():
         setting(s, 101, 14_000_000)
         time.sleep(0.5)
         hw_cmds = [l for l in log_lines() if l.startswith("cmd 0x01 ")]
-        check(len(hw_cmds) == 2 and hw_cmds[-1].endswith("14250000"), f"far away: the dongle retunes 250 kHz above ({hw_cmds[-1] if hw_cmds else None})")
+        check(len(hw_cmds) == 2 and hw_cmds[-1].endswith(str(14_000_000 + RATE // 8)), f"far away: the dongle retunes an eighth of its rate above ({hw_cmds[-1] if hw_cmds else None})")
 
         setting(s, 101, WANTED); setting(s, 102, 5)
+        want5 = RATE >> 5
         time.sleep(0.8); collect(s, 0.5)
         z, _, _, secs = collect(s, 3.0)
-        check(abs(len(z) / secs - 64000) < 64000 * 0.05, f"stage 5 gives about 64000 S/s ({len(z)/secs:.0f})")
+        check(abs(len(z) / secs - want5) < want5 * 0.05, f"stage 5 gives about {want5} S/s ({len(z)/secs:.0f})")
 
-        setting(s, 100, 1); setting(s, 103, 18); setting(s, 102, 3)
+        setting(s, 100, 1); setting(s, 103, 18); setting(s, 102, STG)
         time.sleep(0.5); collect(s, 0.5)
         z, gain, mt, secs = collect(s, 2.0)
         z = z[int(0.3 * 256000):]

@@ -7,7 +7,7 @@ as the dongle would see them given the centre frequency the client sets. Logs ev
 import socket, struct, sys, threading, time
 import numpy as np
 
-RATE = 2_048_000
+RATE = 2_048_000  # until the client sets another
 BLOCK = 8192  # complex samples, as rtl_tcp's 16384 bytes
 
 def main():
@@ -18,7 +18,7 @@ def main():
     srv.bind(("127.0.0.1", port)); srv.listen(1)
     while True:
         conn, _ = srv.accept()
-        state = {"centre": 100_000_000, "alive": True}
+        state = {"centre": 100_000_000, "rate": RATE, "alive": True}
         conn.sendall(b"RTL0" + struct.pack(">II", 5, 29))
         log.write("connected\n")
 
@@ -33,6 +33,7 @@ def main():
                         cmd, val = buf[0], struct.unpack(">I", buf[1:5])[0]
                         buf = buf[5:]
                         if cmd == 1: state["centre"] = val
+                        if cmd == 2: state["rate"] = val
                         log.write(f"cmd {cmd:#04x} {val}\n")
             except OSError:
                 pass
@@ -47,14 +48,14 @@ def main():
                 k = np.arange(n, n + BLOCK)
                 z = np.zeros(BLOCK, dtype=np.complex128)
                 for f, a in tones:
-                    z += a * np.exp(2j * np.pi * (f - state["centre"]) * k / RATE)
+                    z += a * np.exp(2j * np.pi * (f - state["centre"]) * k / state["rate"])
                 z += 0.002 * (rng.standard_normal(BLOCK) + 1j * rng.standard_normal(BLOCK))
                 out = np.empty(BLOCK * 2, dtype=np.uint8)
                 out[0::2] = np.clip(np.rint(z.real * 127.5 + 127.5), 0, 255)
                 out[1::2] = np.clip(np.rint(z.imag * 127.5 + 127.5), 0, 255)
                 conn.sendall(out.tobytes())
                 n += BLOCK
-                lag = t0 + n / RATE - time.perf_counter()
+                lag = t0 + n / state["rate"] - time.perf_counter()
                 if lag > 0: time.sleep(lag)
         except OSError:
             pass

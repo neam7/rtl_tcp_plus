@@ -12,13 +12,13 @@ License: BSD 3-Clause (see `LICENSE`). Written from scratch; no code from other 
 `rtl_tcp` sends every sample the dongle makes: 3.8 Mbit/s at 240 kHz and 15 Mbit/s for wide FM. Over
 a Wi-Fi link that stalls for a second the stream arrives late and the waterfall crawls. A server
 that filters and decimates next to the dongle sends 5 to 20 times less, and can retune inside the
-captured band (about 2 MHz) without touching the hardware.
+captured band (about 800 kHz at the default rate) without touching the hardware.
 
 ## Design
 
 ```
 RTL-SDR --USB--> rtl_tcp (RTL-SDR Blog build, unchanged, GPL)
-                   | localhost, 2.048 MS/s, 8-bit IQ
+                   | localhost, 1.024 MS/s (-r), 8-bit IQ
                    v
               rtl_tcp_plus (BSD-3)  --Wi-Fi-->  SpyServer clients
                  u8 -> float
@@ -49,7 +49,17 @@ a socket keeps this code under its own licence. HF on the V4 works because the B
     rtl_tcp -a 127.0.0.1 -p 1234             # the RTL-SDR Blog build, so HF works on a V4
     build/rtl_tcp_plus -p 5555               # SpyServer clients connect here
 
-`-h` lists the options. One client at a time; a second one waits until the first leaves. The dongle
+`-h` lists the options. `-r` sets the rate the dongle runs at: **1.024 MS/s by default**. With the
+dongle at 2.048 MS/s the tuner lets about 2 MHz through, so strong stations around the one you listen
+to overload it. Measured on a weak local FM station next to a strong one (RTL-SDR Blog V4, three runs each):
+
+| Dongle rate | Envelope dips | Std. deviation of the FM signal |
+|---|---|---|
+| 2.048 MS/s | 6.9 to 7.1 % | 82 kHz (mostly noise) |
+| 1.024 MS/s | 2.3 to 2.4 % | 39 kHz |
+
+The cost of the lower rate is a window of about 800 kHz instead of 1.6 MHz before the dongle is retuned,
+which is fine for HF and ham bands. One client at a time; a second one waits until the first leaves. The dongle
 is only opened while a client is streaming.
 
 ## Build and test
@@ -57,7 +67,7 @@ is only opened while a client is streaming.
     make           # build/rtl_tcp_plus
     make test      # unit tests of the filter and the tuner
     make bench     # CPU cost of the signal path
-    python3 tests/spy_test.py   # whole chain against a fake rtl_tcp (needs python3 and numpy)
+    python3 tests/spy_test.py [dongle rate]   # whole chain against a fake rtl_tcp (needs python3 and numpy)
 
 The server needs a C compiler, `libm` and pthreads; nothing else.
 
