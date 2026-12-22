@@ -65,9 +65,12 @@ is only opened while a client is streaming.
 ## Build and test
 
     make           # build/rtl_tcp_plus
+    sudo make install   # /usr/local/bin/rtl_tcp_plus (PREFIX=... to change it)
     make test      # unit tests of the filter and the tuner
     make bench     # CPU cost of the signal path
     python3 tests/spy_test.py [dongle rate]   # whole chain against a fake rtl_tcp (needs python3 and numpy)
+
+`contrib/rtl-tcp-monitor.sh` starts `rtl_tcp` (local only) and `rtl_tcp_plus` together and restarts both if either one dies.
 
 The server needs a C compiler, `libm` and pthreads; nothing else.
 

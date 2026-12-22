@@ -23,7 +23,13 @@ bench: build/bench
 test: build/test_dsp
 	./build/test_dsp
 
+PREFIX ?= /usr/local
+
+install: build/rtl_tcp_plus
+	install -d $(DESTDIR)$(PREFIX)/bin
+	install -m 755 build/rtl_tcp_plus $(DESTDIR)$(PREFIX)/bin/rtl_tcp_plus
+
 clean:
 	rm -rf build
 
-.PHONY: all test bench clean
+.PHONY: all test bench install clean
