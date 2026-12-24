@@ -112,7 +112,7 @@ rtl_test -t
 ## 1.3 Compilare e installare `rtl_tcp_plus`
 
 ```
-git clone git@iron.sh:neam7/rtl_tcp_plus.git
+git clone https://github.com/neam7/rtl_tcp_plus.git
 cd rtl_tcp_plus
 make                  # build/rtl_tcp_plus
 make test             # test unitari del filtro e del sintonizzatore
